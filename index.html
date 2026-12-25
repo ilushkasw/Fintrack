@@ -244,6 +244,19 @@
     opacity: 0.62;
     border-style: dashed;
   }
+  .card.card-excluded {
+    opacity: 0.52;
+    border-style: dashed;
+    border-color: rgba(245, 158, 11, 0.45);
+  }
+  .card.card-excluded .card-value {
+    text-decoration: line-through;
+    color: var(--text-muted) !important;
+  }
+  tr.import-dup-row td {
+    opacity: 0.58;
+  }
+
 
   .card-label {
     font-size: 12px;
@@ -941,10 +954,11 @@
     <div class="section-header">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <span>Мои счета и карты</span>
+        <button class="btn btn-sm btn-amber" id="dashExcludedToggleBtn" style="display:none;" onclick="toggleHideExcludedOnDash()">Скрыть неучитываемые (0)</button>
         <button class="btn btn-sm btn-ghost" id="dashClosedToggleBtn" style="display:none;" onclick="toggleShowClosedOnDash()">Показать закрытые (0)</button>
         <button class="btn btn-sm btn-ghost" onclick="switchView('accounthistory')">История счетов →</button>
       </div>
-      <span style="font-size:12px;font-weight:400;color:var(--text-muted)">«✎» — изменить счет/дату открытия • «📍» — зафиксировать сверку остатка</span>
+      <span style="font-size:12px;font-weight:400;color:var(--text-muted)">«👁» — скрыть / не учитывать счёт в суммах • «✎» — изменить • «📍» — сверка</span>
     </div>
     <div class="grid-3" id="accountsGrid"></div>
 
@@ -1434,7 +1448,7 @@
       <div class="form-grid" style="margin-bottom:16px;">
         <div class="field">
           <label>1. Счет для импорта операций</label>
-          <select id="importTargetAccount"></select>
+          <select id="importTargetAccount" onchange="onImportTargetAccountChange()"></select>
         </div>
         <div class="field">
           <label>2. Формат выписки</label>
@@ -1607,6 +1621,10 @@
           <input type="text" id="accNote" placeholder="Например: Вклад под 21% / Карта *4970">
         </div>
       </div>
+      <label class="checkbox-row">
+        <input type="checkbox" id="accExcluded">
+        <span>Не учитывать этот счёт в общих суммах, балансе на дату и статистике</span>
+      </label>
       <div id="accCreditHint" style="font-size:12px;color:#f87171;background:var(--red-bg);padding:10px 12px;border-radius:var(--radius-sm);display:none;">
         Укажите текущий долг со знаком минус (например: −86500). Траты с этого счета будут увеличивать минус (−86500 → −88500), а пополнения и переводы — уменьшать долг к 0.
       </div>
@@ -2032,6 +2050,8 @@ let planFactChartInstance = null;
 let parsedImportRows = [];
 let opsPageLimit = 200;
 let showClosedOnDash = false;
+let hideExcludedOnDash = false;
+let lastImportSourceLabel = '';
 
 // ==========================================
 // SAFE LOCAL DATE HELPERS
@@ -2102,6 +2122,16 @@ function getTxSortKey(tx) {
 
 function isAccountClosed(acc, asOfDate = todayStr()) {
   return !!(acc && acc.closedAt && acc.closedAt <= asOfDate);
+}
+
+function isAccountExcluded(acc) {
+  return !!(acc && acc.excluded);
+}
+
+function isTxExcludedEffective(tx) {
+  if (!tx || tx.excluded) return true;
+  const acc = getAccount(tx.accountId);
+  return isAccountExcluded(acc);
 }
 
 function isAccountActiveOnDate(acc, targetDate) {
@@ -2424,6 +2454,7 @@ function normalizeLoadedState(raw) {
       closedAt,
       initialBalance,
       note,
+      excluded: !!acc.excluded,
       checkpoints,
       events
     };
@@ -3227,6 +3258,7 @@ function openAccountModal(editAccId = null, prefillClosed = false) {
     document.getElementById('accClosedAt').value = acc.closedAt || '';
     document.getElementById('accInitialBalance').value = (acc.initialBalance !== null && acc.initialBalance !== undefined) ? acc.initialBalance : '';
     document.getElementById('accNote').value = acc.note || '';
+    document.getElementById('accExcluded').checked = !!acc.excluded;
     document.getElementById('accBalanceLabel').textContent = 'Текущий баланс';
   } else {
     document.getElementById('accModalTitle').textContent = prefillClosed ? 'Добавить исторический (закрытый) счет' : 'Новый счет или карта';
@@ -3240,6 +3272,7 @@ function openAccountModal(editAccId = null, prefillClosed = false) {
     document.getElementById('accClosedAt').value = prefillClosed ? todayStr() : '';
     document.getElementById('accInitialBalance').value = '';
     document.getElementById('accNote').value = '';
+    document.getElementById('accExcluded').checked = false;
     document.getElementById('accBalanceLabel').textContent = prefillClosed ? 'Итоговый остаток после закрытия' : 'Текущий баланс';
   }
   updateAccBalanceHint();
@@ -3270,6 +3303,7 @@ function saveAccount(e) {
   const initRaw = document.getElementById('accInitialBalance').value;
   const initialBalance = (initRaw !== '' && !isNaN(parseFloat(initRaw))) ? cleanZero(parseFloat(initRaw)) : null;
   const note = document.getElementById('accNote').value.trim();
+  const excluded = !!document.getElementById('accExcluded')?.checked;
 
   if (closedAt && closedAt < openedAt) {
     showToast('Дата закрытия не может быть раньше даты открытия', true);
@@ -3289,6 +3323,7 @@ function saveAccount(e) {
       acc.closedAt = closedAt;
       acc.initialBalance = initialBalance;
       acc.note = note;
+      acc.excluded = excluded;
       if (!Array.isArray(acc.events)) acc.events = [];
       if (Math.abs(prevBal - acc.balance) >= 0.01) {
         acc.events.push({
@@ -3314,6 +3349,7 @@ function saveAccount(e) {
       closedAt,
       initialBalance: initialBalance !== null ? initialBalance : (closedAt ? null : cleanZero(bal)),
       note,
+      excluded,
       checkpoints: [],
       events: []
     });
@@ -3516,6 +3552,22 @@ function deleteAccount(id) {
 function toggleShowClosedOnDash() {
   showClosedOnDash = !showClosedOnDash;
   renderDashboard();
+}
+
+function toggleHideExcludedOnDash() {
+  hideExcludedOnDash = !hideExcludedOnDash;
+  renderDashboard();
+}
+
+function toggleExcludeAccount(accId) {
+  const acc = getAccount(accId);
+  if (!acc) return;
+  acc.excluded = !acc.excluded;
+  saveState();
+  renderAll();
+  showToast(acc.excluded
+    ? `Счет «${acc.name}» скрыт из расчёта сумм`
+    : `Счет «${acc.name}» снова учитывается в суммах`);
 }
 
 // ==========================================
@@ -3742,7 +3794,10 @@ function renderAccountHistory() {
         <div style="font-size:11px;color:var(--text-muted)">${escapeHtml(acc.bank)} • ${typeLabels[acc.type] || escapeHtml(acc.type)} • ${escapeHtml(acc.currency)}${cpCount ? ` • Сверок: ${cpCount}` : ''}</div>
         ${acc.note ? `<div style="font-size:11px;color:#93c5fd;margin-top:2px;">${escapeHtml(acc.note)}</div>` : ''}
       </td>
-      <td>${closed ? '<span class="badge badge-muted">Закрыт</span>' : '<span class="badge badge-cash">Активен</span>'}</td>
+      <td>
+        ${closed ? '<span class="badge badge-muted">Закрыт</span>' : '<span class="badge badge-cash">Активен</span>'}
+        ${acc.excluded ? '<div style="margin-top:4px;"><span class="badge badge-bank">Не учтён</span></div>' : ''}
+      </td>
       <td style="font-family:var(--font-mono);font-size:12px;white-space:nowrap;">${formatRuDate(acc.openedAt)}</td>
       <td style="font-family:var(--font-mono);font-size:12px;white-space:nowrap;">${acc.closedAt ? formatRuDate(acc.closedAt) : '—'}</td>
       <td style="font-size:12px;color:var(--text-muted);white-space:nowrap;">${duration}</td>
@@ -3752,6 +3807,7 @@ function renderAccountHistory() {
         <strong class="${acc.balance < 0 ? 'val-neg' : 'val-blue'}">${formatMoney(acc.balance, acc.currency)}</strong>
       </td>
       <td style="text-align:right;white-space:nowrap;">
+        <button class="btn btn-icon ${acc.excluded ? 'btn-amber' : 'btn-ghost'}" onclick="toggleExcludeAccount('${escapeHtml(acc.id)}')" title="${acc.excluded ? 'Вернуть счёт в расчёт сумм' : 'Не учитывать счёт в суммах'}">${acc.excluded ? '🚫 Учитывать' : '👁'}</button>
         <button class="btn btn-icon btn-amber" onclick="openCheckpointModal('${escapeHtml(acc.id)}')" title="Добавить сверку остатка">📍 Сверка</button>
         <button class="btn btn-icon btn-ghost" onclick="openAccountModal('${escapeHtml(acc.id)}')" title="Редактировать счет и даты">✎</button>
         ${closed
@@ -4198,6 +4254,7 @@ function computeForecastsByMonth(monthKeys, curMode = 'ALL_RUB', mode = 'pending
 
   state.forecasts.forEach(fc => {
     const acc = getAccount(fc.accountId);
+    if (isAccountExcluded(acc)) return;
     const cur = acc ? acc.currency : 'RUB';
     if (curMode !== 'ALL_RUB' && cur !== curMode) return;
     const val = curMode === 'ALL_RUB' ? toRub(fc.amount, cur) : fc.amount;
@@ -4226,6 +4283,7 @@ function getForecastItemsForMonthSet(monthSet, maxMonthKey, curMode = 'ALL_RUB',
 
   state.forecasts.forEach(fc => {
     const acc = getAccount(fc.accountId);
+    if (isAccountExcluded(acc)) return;
     const cur = acc ? acc.currency : 'RUB';
     if (curMode !== 'ALL_RUB' && cur !== curMode) return;
     const val = curMode === 'ALL_RUB' ? toRub(fc.amount, cur) : fc.amount;
@@ -4294,7 +4352,7 @@ function renderPlanFact() {
 
   const plannedItems = getForecastItemsForMonthSet(periodSet, maxMonthKey, 'ALL_RUB', 'planned');
   const pendingItems = getForecastItemsForMonthSet(periodSet, maxMonthKey, 'ALL_RUB', 'pending');
-  const factTxs = state.transactions.filter(tx => !tx.excluded && periodSet.has((tx.date || '').slice(0, 7)) && (tx.type === 'income' || tx.type === 'expense'));
+  const factTxs = state.transactions.filter(tx => !isTxExcludedEffective(tx) && periodSet.has((tx.date || '').slice(0, 7)) && (tx.type === 'income' || tx.type === 'expense'));
 
   let planIncTotal = 0, planExpTotal = 0;
   let pendIncTotal = 0, pendExpTotal = 0;
@@ -4497,9 +4555,11 @@ function renderTimeMachine() {
   state.accounts.forEach(acc => {
     const res = computeAccountBalanceOnDate(acc, targetDate, includeForecasts);
     const val = res.balance;
+    const isExcluded = isAccountExcluded(acc);
     const isActive = res.status === 'active';
+    const isCounted = isActive && !isExcluded;
 
-    if (isActive) {
+    if (isCounted) {
       activeCount++;
       const rubVal = toRub(val, acc.currency);
       if (rubVal >= 0) {
@@ -4510,21 +4570,22 @@ function renderTimeMachine() {
       }
     }
 
-    if (activeOnly && !isActive) return;
+    if (activeOnly && !isCounted) return;
 
     const diff = isActive ? cleanZero(val - acc.balance) : 0;
-    const statusBadge = res.status === 'active'
+    const statusBadge = (res.status === 'active'
       ? '<span class="badge badge-cash">Активен</span>'
       : (res.status === 'not_opened'
         ? '<span class="badge badge-muted">Не открыт</span>'
-        : '<span class="badge badge-credit">Закрыт</span>');
+        : '<span class="badge badge-credit">Закрыт</span>'))
+      + (isExcluded ? ' <span class="badge badge-bank">Не учтён</span>' : '');
 
     const lifecycleStr = acc.closedAt
       ? `${formatRuDate(acc.openedAt)} — ${formatRuDate(acc.closedAt)}`
       : `с ${formatRuDate(acc.openedAt)}`;
 
     rows.push(`
-      <tr class="${isActive ? '' : 'row-muted'}">
+      <tr class="${isCounted ? '' : 'row-muted'}">
         <td>
           <strong>${escapeHtml(acc.name)}</strong>
           <div style="font-size:11px;color:var(--text-muted)">${escapeHtml(acc.bank)} • ${typeLabels[acc.type] || escapeHtml(acc.type)} • ${escapeHtml(acc.currency)}</div>
@@ -4616,11 +4677,26 @@ function renderDashboard() {
     }
   }
 
+  const excludedAccounts = state.accounts.filter(a => !isAccountClosed(a, today) && isAccountExcluded(a));
+  const exclBtn = document.getElementById('dashExcludedToggleBtn');
+  if (exclBtn) {
+    if (excludedAccounts.length > 0) {
+      exclBtn.style.display = 'inline-flex';
+      exclBtn.textContent = hideExcludedOnDash
+        ? `Показать скрытые (${excludedAccounts.length})`
+        : `Скрыть неучитываемые (${excludedAccounts.length})`;
+    } else {
+      exclBtn.style.display = 'none';
+      hideExcludedOnDash = false;
+    }
+  }
+
   state.accounts.forEach(acc => {
     const closed = isAccountClosed(acc, today);
+    const excluded = isAccountExcluded(acc);
     const rubVal = toRub(acc.balance, acc.currency);
 
-    if (!closed) {
+    if (!closed && !excluded) {
       if (rubVal >= 0) {
         assetsRub += rubVal;
         if (acc.currency === 'USD') assetsUsd += acc.balance;
@@ -4630,6 +4706,7 @@ function renderDashboard() {
     }
 
     if (closed && !showClosedOnDash) return;
+    if (!closed && excluded && hideExcludedOnDash) return;
 
     const isNeg = acc.balance < 0;
     const typeName = acc.type === 'credit' ? 'Кредитный' : (acc.type === 'cash' ? 'Наличные' : 'Дебетовый');
@@ -4637,11 +4714,20 @@ function renderDashboard() {
       ? `Открыт ${formatRuDate(acc.openedAt)} • Закрыт ${formatRuDate(acc.closedAt)}`
       : `Открыт с ${formatRuDate(acc.openedAt)}`;
 
+    const cardClasses = ['card'];
+    if (closed) cardClasses.push('card-closed');
+    if (excluded) cardClasses.push('card-excluded');
+
+    const exclBtnHtml = excluded
+      ? `<button class="btn btn-icon btn-amber" onclick="toggleExcludeAccount('${escapeHtml(acc.id)}')" title="Вернуть счёт в расчёт общих сумм">🚫 Учитывать</button>`
+      : `<button class="btn btn-icon btn-ghost" onclick="toggleExcludeAccount('${escapeHtml(acc.id)}')" title="Не учитывать счёт в общих суммах">👁</button>`;
+
     grid.innerHTML += `
-      <div class="card ${closed ? 'card-closed' : ''}">
+      <div class="${cardClasses.join(' ')}">
         <div class="card-label">
-          <span>${escapeHtml(acc.bank)} • ${typeName}${closed ? ' • Закрыт' : ''}</span>
+          <span>${escapeHtml(acc.bank)} • ${typeName}${closed ? ' • Закрыт' : ''}${excluded ? ' <span class="badge badge-bank">Не учтён</span>' : ''}</span>
           <div style="display:flex;gap:4px;">
+            ${exclBtnHtml}
             <button class="btn btn-icon btn-ghost" onclick="openCheckpointModal('${escapeHtml(acc.id)}')" title="Зафиксировать сверку остатка">📍</button>
             <button class="btn btn-icon btn-ghost" onclick="openAccountModal('${escapeHtml(acc.id)}')" title="Редактировать счет и дату открытия">✎</button>
             <button class="btn btn-icon btn-ghost" onclick="deleteAccount('${escapeHtml(acc.id)}')" title="Удалить счет">✕</button>
@@ -4657,6 +4743,9 @@ function renderDashboard() {
   const netWorth = cleanZero(assetsRub + debtRub);
   document.getElementById('kpiNetWorth').textContent = formatMoney(netWorth, 'RUB');
   document.getElementById('kpiNetWorth').className = 'card-value ' + (netWorth >= 0 ? 'val-pos' : 'val-neg');
+  document.getElementById('kpiNetWorthSub').textContent = excludedAccounts.length > 0
+    ? `Без учёта скрытых счетов (${excludedAccounts.length})`
+    : 'Активные активы за вычетом долгов';
   document.getElementById('kpiAssets').textContent = formatMoney(assetsRub, 'RUB');
   document.getElementById('kpiAssetsUsd').textContent = `В т.ч. валютные счета: ${formatMoney(assetsUsd, 'USD')}`;
   document.getElementById('kpiDebt').textContent = formatMoney(debtRub, 'RUB');
@@ -4666,7 +4755,7 @@ function renderDashboard() {
   let factInc = 0, factExp = 0;
 
   state.transactions.forEach(tx => {
-    if (tx.excluded) return;
+    if (isTxExcludedEffective(tx)) return;
     const m = (tx.date || '').slice(0, 7);
     if (periodSet.has(m)) {
       const acc = getAccount(tx.accountId);
@@ -4814,7 +4903,7 @@ function renderOperations() {
 
   let sumInc = 0, sumExp = 0;
   filtered.forEach(tx => {
-    if (tx.excluded) return;
+    if (isTxExcludedEffective(tx)) return;
     const acc = getAccount(tx.accountId);
     const val = toRub(tx.amount, acc ? acc.currency : 'RUB');
     if (tx.type === 'income') sumInc += val;
@@ -4838,7 +4927,8 @@ function renderOperations() {
     const cls = tx.type === 'income' ? 'val-pos' : (tx.type === 'expense' ? 'val-neg' : 'val-amber');
     const typeLabel = tx.type === 'income' ? 'Доход' : (tx.type === 'expense' ? 'Расход' : 'Перевод');
     const timeBadge = tx.time ? ` <span style="color:var(--text-muted);font-size:11px">${escapeHtml(tx.time)}</span>` : '';
-    return `<tr class="${tx.excluded ? 'tx-excluded' : ''}">
+    const accExcl = isAccountExcluded(acc);
+    return `<tr class="${(tx.excluded || accExcl) ? 'tx-excluded' : ''}">
       <td style="font-family:var(--font-mono);font-size:12px;white-space:nowrap">${escapeHtml(tx.date)}${timeBadge}</td>
       <td><span class="badge">${typeLabel}</span></td>
       <td>${escapeHtml(acc ? acc.name : 'Счет удален')}</td>
@@ -4846,6 +4936,7 @@ function renderOperations() {
       <td>
         ${escapeHtml(tx.desc)}
         ${tx.excluded ? '<span class="badge badge-muted" style="margin-left:6px;">Не учитывается</span>' : ''}
+        ${accExcl ? '<span class="badge badge-bank" style="margin-left:6px;">Счёт не учтён</span>' : ''}
       </td>
       <td style="font-family:var(--font-mono);font-weight:600;white-space:nowrap" class="tx-amount-cell ${cls}">${sign}${formatMoney(tx.amount, cur)}</td>
       <td style="text-align:right;white-space:nowrap;">
@@ -4949,7 +5040,7 @@ function renderAnalytics() {
   const catSums = {};
 
   state.transactions.forEach(tx => {
-    if (tx.excluded) return;
+    if (isTxExcludedEffective(tx)) return;
     if (tx.type === 'expense' && (tx.date || '').startsWith(selMonth)) {
       const acc = getAccount(tx.accountId);
       const valRub = toRub(tx.amount, acc ? acc.currency : 'RUB');
@@ -5045,7 +5136,7 @@ function renderAnalytics() {
   const expData = months.map(() => 0);
 
   state.transactions.forEach(tx => {
-    if (tx.excluded) return;
+    if (isTxExcludedEffective(tx)) return;
     const m = (tx.date || '').slice(0, 7);
     const idx = months.indexOf(m);
     if (idx === -1) return;
@@ -5216,7 +5307,7 @@ function renderForecasts() {
 }
 
 // ==========================================
-// BANK STATEMENT PARSER (T-BANK & VTB)
+// BANK STATEMENT PARSER (T-BANK & VTB — UTF-8 / WINDOWS-1251 / XLSX / PDF)
 // ==========================================
 const dropzone = document.getElementById('dropzone');
 dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
@@ -5235,9 +5326,12 @@ function handleStatementFile(e) {
 }
 
 function classifyDescription(desc, isIncome) {
-  const lower = desc.toLowerCase();
-  for (const [key, cat] of Object.entries(state.customRules)) {
+  const lower = String(desc || '').toLowerCase();
+  for (const [key, cat] of Object.entries(state.customRules || {})) {
     if (lower.includes(key)) return cat;
+  }
+  if (/себе в другой банк|перевод себе|между своими счетами|между счетами|внутренний перевод/i.test(lower)) {
+    return 'Перевод между счетами';
   }
   for (const rule of KEYWORD_RULES) {
     if (rule.words.some(w => lower.includes(w))) {
@@ -5249,13 +5343,147 @@ function classifyDescription(desc, isIncome) {
   return isIncome ? 'Прочие доходы' : 'Прочие расходы';
 }
 
+function mapBankCategory(bankCatRaw, desc, isIncome) {
+  const lowerDesc = String(desc || '').toLowerCase();
+  // 1. Пользовательские правила имеют приоритет
+  for (const [key, cat] of Object.entries(state.customRules || {})) {
+    if (lowerDesc.includes(key)) return cat;
+  }
+  // 2. Явные переводы между своими счетами
+  if (/себе в другой банк|перевод себе|между своими счетами|между счетами|внутренний перевод/i.test(lowerDesc)) {
+    return 'Перевод между счетами';
+  }
+
+  const bc = String(bankCatRaw || '').toLowerCase().replace(/ё/g, 'е').trim();
+  if (bc) {
+    // Если категория банка уже совпадает с одной из наших категорий
+    const list = DEFAULT_CATEGORIES[isIncome ? 'income' : 'expense'] || [];
+    const exact = list.find(c => c.toLowerCase().replace(/ё/g, 'е') === bc);
+    if (exact) return exact;
+
+    if (/между счетами|между своими/.test(bc)) return 'Перевод между счетами';
+    if (/перевод/.test(bc)) return 'Переводы и комиссии';
+    if (/супермаркет|продукт/.test(bc)) return 'Продукты и супермаркеты';
+    if (/ресторан|кафе|фастфуд|общепит|кофейн/.test(bc)) return 'Кафе и рестораны';
+    if (/транспорт|такси|авиа|ж\/д|жд|метро|проезд/.test(bc)) return 'Транспорт и такси';
+    if (/авто|топлив|азс|парковк|мойк/.test(bc)) return 'Авто и топливо';
+    if (/жилье|жкх|коммунал|аренд/.test(bc)) return 'Жилье и ЖКХ';
+    if (/связ|интернет|телеком|подписк|мобильн/.test(bc)) return 'Связь, интернет и подписки';
+    if (/аптек|медицин|здоров|клиник|стомат/.test(bc)) return 'Здоровье и аптеки';
+    if (/одежд|обув|маркетплейс|детск|космет|красот|электроник|книг|товары для дома|шопинг|ювелир/.test(bc)) return 'Одежда и маркетплейсы';
+    if (/развлеч|кино|игр|театр|концерт|туризм|отел|отдых/.test(bc)) return 'Развлечения и игры';
+    if (/ремонт|стройматериал|дом и ремонт|мебел/.test(bc)) return 'Ремонт и стройматериалы';
+    if (/налог|штраф|госуслуг|пошлин/.test(bc)) return 'Налоги, госуслуги и штрафы';
+    if (/наличн|банкомат/.test(bc)) return 'Наличные и банкоматы';
+    if (/зарплат|аванс/.test(bc)) return 'Зарплата / Аванс';
+    if (/кэшбэк|кешбэк|процент|бонус|вознагражден/.test(bc)) return 'Кэшбэк и проценты';
+    if (/возврат|подар/.test(bc)) return 'Подарки и возвраты';
+  }
+
+  return classifyDescription(desc, isIncome);
+}
+
+/**
+ * Декодирует байты CSV-файла с автоопределением кодировки:
+ * UTF-16 LE/BE (с BOM) -> UTF-8 (с BOM или без BOM) -> Windows-1251 (CP1251).
+ */
+function decodeCsvBytes(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+    return { text: new TextDecoder('utf-16le').decode(bytes.subarray(2)), encoding: 'UTF-16LE' };
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+    return { text: new TextDecoder('utf-16be').decode(bytes.subarray(2)), encoding: 'UTF-16BE' };
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+    return { text: new TextDecoder('utf-8').decode(bytes.subarray(3)), encoding: 'UTF-8' };
+  }
+  try {
+    const utf8Text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return { text: utf8Text, encoding: 'UTF-8' };
+  } catch (e) {
+    return { text: new TextDecoder('windows-1251').decode(bytes), encoding: 'Windows-1251' };
+  }
+}
+
+/**
+ * Полноценный RFC-4180 парсер CSV с автоопределением разделителя (; , или tab),
+ * поддержкой кавычек, экранированных кавычек "" и переносов строк внутри ячеек.
+ */
+function detectCsvDelimiter(text) {
+  const firstLine = (text.split(/\r?\n/).find(l => l.trim().length > 0)) || '';
+  let inQuotes = false;
+  const counts = { ';': 0, ',': 0, '\t': 0 };
+  for (let i = 0; i < firstLine.length; i++) {
+    const ch = firstLine[i];
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (!inQuotes && Object.prototype.hasOwnProperty.call(counts, ch)) {
+      counts[ch]++;
+    }
+  }
+  if (counts[';'] >= counts[','] && counts[';'] >= counts['\t'] && counts[';'] > 0) return ';';
+  if (counts['\t'] > counts[','] && counts['\t'] > 0) return '\t';
+  return ',';
+}
+
+function parseCsvText(text) {
+  const delim = detectCsvDelimiter(text);
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === delim) {
+        row.push(field.trim());
+        field = '';
+      } else if (ch === '\r') {
+        if (text[i + 1] === '\n') i++;
+        row.push(field.trim());
+        if (row.some(c => c !== '')) rows.push(row);
+        row = [];
+        field = '';
+      } else if (ch === '\n') {
+        row.push(field.trim());
+        if (row.some(c => c !== '')) rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field.trim());
+    if (row.some(c => c !== '')) rows.push(row);
+  }
+  return rows;
+}
+
 async function processStatementFile(file) {
   const ext = file.name.split('.').pop().toLowerCase();
   showToast(`Чтение файла ${file.name}...`);
   try {
     if (ext === 'pdf') {
       await parsePdfStatement(file);
-    } else if (ext === 'csv' || ext === 'xlsx' || ext === 'xls') {
+    } else if (ext === 'csv') {
+      await parseCsvStatement(file);
+    } else if (ext === 'xlsx' || ext === 'xls') {
       await parseSpreadsheetStatement(file);
     } else {
       showToast('Неподдерживаемый формат. Используйте PDF, CSV или XLSX', true);
@@ -5263,6 +5491,17 @@ async function processStatementFile(file) {
   } catch (err) {
     console.error(err);
     showToast('Ошибка при разборе файла: ' + err.message, true);
+  }
+}
+
+async function parseCsvStatement(file) {
+  const buf = await file.arrayBuffer();
+  const { text, encoding } = decodeCsvBytes(buf);
+  const rows = parseCsvText(text);
+  lastImportSourceLabel = `CSV • ${encoding}`;
+  if (!extractTransactionsFromTable(rows)) {
+    const lines = rows.map(r => r.filter(Boolean).join(' | ')).filter(Boolean);
+    extractTransactionsFromLines(lines);
   }
 }
 
@@ -5288,6 +5527,7 @@ async function parsePdfStatement(file) {
     });
   }
 
+  lastImportSourceLabel = 'PDF';
   extractTransactionsFromLines(fullLines);
 }
 
@@ -5296,21 +5536,198 @@ async function parseSpreadsheetStatement(file) {
   const data = await file.arrayBuffer();
   const workbook = XLSX.read(data, { type: 'array' });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false });
-  const lines = rows.map(r => r.filter(Boolean).join(' | ')).filter(Boolean);
-  extractTransactionsFromLines(lines);
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' })
+    .map(r => r.map(c => String(c ?? '').trim()));
+  lastImportSourceLabel = 'Excel';
+  if (!extractTransactionsFromTable(rows)) {
+    const lines = rows.map(r => r.filter(Boolean).join(' | ')).filter(Boolean);
+    extractTransactionsFromLines(lines);
+  }
 }
 
 function normalizeDateRu(dateStr) {
-  const m = dateStr.match(/(\d{2})\.(\d{2})\.(\d{4})/);
-  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
-  return dateStr;
+  const s = String(dateStr || '').trim();
+  const mRu = s.match(/(\d{2})\.(\d{2})\.(\d{4})/);
+  if (mRu) return `${mRu[3]}-${mRu[2]}-${mRu[1]}`;
+  const mIso = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
+  return '';
+}
+
+function extractTimeHm(str) {
+  const m = String(str || '').match(/(\d{2}:\d{2})(?::\d{2})?/);
+  return m ? m[1] : '';
 }
 
 function parseAmountToken(str) {
-  const cleaned = str.replace(/\s+/g, '').replace(',', '.').replace(/[₽$RUBUSD]/gi, '');
+  const cleaned = String(str || '')
+    .replace(/[\s\u00A0\u202F]+/g, '')
+    .replace(',', '.')
+    .replace(/[₽$€RUBUSDEUR]/gi, '');
   const num = parseFloat(cleaned);
   return isNaN(num) ? null : num;
+}
+
+function normHeaderText(h) {
+  return String(h || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Структурированный парсер табличных выписок (Т-Банк CSV/XLSX, ВТБ CSV/XLSX и др.)
+ */
+function extractTransactionsFromTable(rows) {
+  if (!Array.isArray(rows) || rows.length < 2) return false;
+
+  // Ищем строку заголовков в первых 15 строках
+  let headerIdx = -1;
+  let headers = [];
+  for (let i = 0; i < Math.min(15, rows.length); i++) {
+    const norm = rows[i].map(normHeaderText);
+    const hasDate = norm.some(h => h.includes('дата'));
+    const hasAmount = norm.some(h => h.includes('сумма'));
+    if (hasDate && hasAmount) {
+      headerIdx = i;
+      headers = norm;
+      break;
+    }
+  }
+  if (headerIdx === -1) return false;
+
+  const findCol = (predicates) => {
+    for (const pred of predicates) {
+      const idx = headers.findIndex(pred);
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+
+  const dateIdx = findCol([
+    h => h === 'дата операции' || h === 'дата и время операции',
+    h => h.includes('дата операции') || h.includes('дата и время'),
+    h => h.includes('дата')
+  ]);
+  const amountAccIdx = findCol([
+    h => h === 'сумма в валюте счета',
+    h => h.includes('сумма в валюте счета'),
+    h => h === 'сумма операции с округлением'
+  ]);
+  const amountOpIdx = findCol([
+    h => h === 'сумма операции',
+    h => h === 'сумма в валюте операции',
+    h => h === 'сумма',
+    h => h.includes('сумма') && !h.includes('округлен') && !h.includes('бонус') && !h.includes('кэшбэк') && !h.includes('кешбэк') && !h.includes('комисс')
+  ]);
+  const dirIdx = findCol([
+    h => h.includes('списание/зачисление') || h === 'направление'
+  ]);
+  const statusIdx = findCol([
+    h => h === 'статус' || h === 'статус операции' || h.includes('статус')
+  ]);
+  const userCatIdx = findCol([
+    h => h === 'ваша категория'
+  ]);
+  const bankCatIdx = findCol([
+    h => h === 'категория по-умолчанию' || h === 'категория',
+    h => h.includes('категория')
+  ]);
+  const descIdx = findCol([
+    h => h === 'описание' || h === 'наименование операции',
+    h => h.includes('описание') || h.includes('наименование операции')
+  ]);
+  const opTypeIdx = findCol([
+    h => h === 'тип операции'
+  ]);
+  const merchantIdx = findCol([
+    h => h === 'наименование тсп' || h.includes('тсп') || h.includes('получатель')
+  ]);
+  const msgIdx = findCol([
+    h => h === 'сообщение' || h.includes('комментарий')
+  ]);
+  const analyticsIdx = findCol([
+    h => h.includes('учет в аналитике')
+  ]);
+
+  if (dateIdx === -1 || (amountAccIdx === -1 && amountOpIdx === -1)) return false;
+
+  // Определяем банк для подписи
+  const isTbankCols = headers.some(h => h.includes('имя счета') || h.includes('категория по-умолчанию'));
+  const isVtbCols = headers.some(h => h.includes('списание/зачисление') || h.includes('наименование тсп'));
+  if (isTbankCols) lastImportSourceLabel = `Т-Банк • ${lastImportSourceLabel}`;
+  else if (isVtbCols) lastImportSourceLabel = `ВТБ • ${lastImportSourceLabel}`;
+
+  const parsed = [];
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || !r.length) continue;
+
+    const dateRaw = r[dateIdx] || '';
+    const dateIso = normalizeDateRu(dateRaw);
+    if (!dateIso) continue;
+
+    // Пропускаем отклонённые/неуспешные операции
+    if (statusIdx !== -1) {
+      const st = String(r[statusIdx] || '').toLowerCase();
+      if (/ошибк|отклон|отмен|не выполн|failed|rejected|cancel/.test(st)) continue;
+    }
+
+    let amountVal = amountAccIdx !== -1 ? parseAmountToken(r[amountAccIdx]) : null;
+    if (amountVal === null || amountVal === 0) {
+      amountVal = amountOpIdx !== -1 ? parseAmountToken(r[amountOpIdx]) : null;
+    }
+    if (amountVal === null || amountVal === 0) continue;
+
+    // Учёт явного столбца направления (ВТБ: «Списание» / «Зачисление»)
+    if (dirIdx !== -1) {
+      const dir = String(r[dirIdx] || '').toLowerCase();
+      if (dir.includes('списан') && amountVal > 0) amountVal = -Math.abs(amountVal);
+      if (dir.includes('зачислен') && amountVal < 0) amountVal = Math.abs(amountVal);
+    }
+
+    const isIncome = amountVal > 0;
+    const absAmount = cleanZero(Math.abs(amountVal));
+    const timeHm = extractTimeHm(dateRaw);
+
+    // Собираем чистое описание без повторов
+    const descParts = [];
+    const pushUniquePart = (val) => {
+      const cleaned = String(val || '').replace(/\s+/g, ' ').trim();
+      if (!cleaned) return;
+      const lower = cleaned.toLowerCase();
+      if (descParts.some(p => p.toLowerCase() === lower || p.toLowerCase().includes(lower))) return;
+      descParts.push(cleaned);
+    };
+
+    if (opTypeIdx !== -1) pushUniquePart(r[opTypeIdx]);
+    if (descIdx !== -1) pushUniquePart(r[descIdx]);
+    if (merchantIdx !== -1) pushUniquePart(r[merchantIdx]);
+    if (msgIdx !== -1) pushUniquePart(r[msgIdx]);
+
+    let desc = descParts.join(' — ').slice(0, 140);
+    if (desc.length < 2) desc = isIncome ? 'Пополнение по выписке' : 'Списание по выписке';
+
+    const userCat = userCatIdx !== -1 ? String(r[userCatIdx] || '').trim() : '';
+    const bankCat = bankCatIdx !== -1 ? String(r[bankCatIdx] || '').trim() : '';
+    const category = mapBankCategory(userCat || bankCat, desc, isIncome);
+
+    const analyticsNo = analyticsIdx !== -1 && /^нет$/i.test(String(r[analyticsIdx] || '').trim());
+
+    parsed.push({
+      selected: !analyticsNo,
+      date: dateIso,
+      time: timeHm,
+      type: isIncome ? 'income' : 'expense',
+      desc,
+      category,
+      amount: absAmount,
+      excluded: analyticsNo,
+      isDuplicate: false
+    });
+  }
+
+  parsedImportRows = parsed;
+  refreshImportDuplicateFlags();
+  renderImportPreview();
+  return true;
 }
 
 function extractTransactionsFromLines(lines) {
@@ -5344,7 +5761,8 @@ function extractTransactionsFromLines(lines) {
     if (chosenAmount === null) continue;
 
     const isIncome = chosenAmount > 0;
-    const absAmount = Math.abs(chosenAmount);
+    const absAmount = cleanZero(Math.abs(chosenAmount));
+    const timeHm = extractTimeHm(combined);
 
     let desc = combined
       .replace(/\d{2}\.\d{2}\.\d{4}/g, '')
@@ -5363,47 +5781,104 @@ function extractTransactionsFromLines(lines) {
     rows.push({
       selected: true,
       date: normalizeDateRu(dateMatch[1]),
+      time: timeHm,
       type,
-      desc: desc.slice(0, 110),
+      desc: desc.slice(0, 120),
       category,
-      amount: absAmount
+      amount: absAmount,
+      excluded: false,
+      isDuplicate: false
     });
   }
 
   parsedImportRows = rows;
+  refreshImportDuplicateFlags();
   renderImportPreview();
+}
+
+function refreshImportDuplicateFlags() {
+  const accId = document.getElementById('importTargetAccount')?.value || '';
+  if (!parsedImportRows.length) return;
+  const existing = state.transactions.filter(t => !accId || t.accountId === accId);
+
+  parsedImportRows.forEach(r => {
+    const dup = existing.some(t =>
+      t.date === r.date &&
+      t.type === r.type &&
+      Math.abs((Number(t.amount) || 0) - r.amount) < 0.01 &&
+      ((r.time && t.time && t.time.slice(0, 5) === r.time.slice(0, 5)) ||
+        ((t.desc || '').toLowerCase().trim() === (r.desc || '').toLowerCase().trim()))
+    );
+    const wasDup = !!r.isDuplicate;
+    r.isDuplicate = dup;
+    if (dup && !wasDup) r.selected = false;
+  });
+}
+
+function onImportTargetAccountChange() {
+  if (parsedImportRows.length) {
+    refreshImportDuplicateFlags();
+    renderImportPreview();
+  }
 }
 
 function renderImportPreview() {
   const box = document.getElementById('importPreviewBox');
   const tbody = document.getElementById('importPreviewBody');
   box.style.display = 'block';
-  document.getElementById('importSummaryText').textContent = `Распознано операций: ${parsedImportRows.length}`;
+
+  const dupCount = parsedImportRows.filter(r => r.isDuplicate).length;
+  const selCount = parsedImportRows.filter(r => r.selected).length;
+  const metaParts = [];
+  if (lastImportSourceLabel) metaParts.push(lastImportSourceLabel);
+  metaParts.push(`выбрано: ${selCount}`);
+  if (dupCount > 0) metaParts.push(`дублей: ${dupCount}`);
+  document.getElementById('importSummaryText').textContent = `Распознано операций: ${parsedImportRows.length} (${metaParts.join(' • ')})`;
 
   if (!parsedImportRows.length) {
-    tbody.innerHTML = '<tr><td colspan="6" style="color:#f87171">Не удалось распознать строки операций. Попробуйте выгрузить выписку из Т-Банка/ВТБ в формате CSV или проверьте, что PDF содержит текстовый слой.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="color:#f87171">Не удалось распознать строки операций. Проверьте формат CSV/XLSX или текстовый слой PDF.</td></tr>';
     return;
   }
 
   tbody.innerHTML = parsedImportRows.map((row, idx) => {
-    const cats = DEFAULT_CATEGORIES[row.type];
+    const cats = [...new Set([...(DEFAULT_CATEGORIES[row.type] || []), 'Перевод между счетами'])];
+    if (row.category && !cats.includes(row.category)) cats.unshift(row.category);
     const options = cats.map(c => `<option value="${escapeHtml(c)}" ${c === row.category ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
-    return `<tr>
-      <td><input type="checkbox" ${row.selected ? 'checked' : ''} onchange="parsedImportRows[${idx}].selected = this.checked"></td>
-      <td><input type="date" value="${escapeHtml(row.date)}" onchange="parsedImportRows[${idx}].date = this.value"></td>
+    const dupBadge = row.isDuplicate ? '<div style="margin-top:4px;"><span class="badge badge-bank">⚠ Уже есть в журнале</span></div>' : '';
+    const timeTag = row.time ? `<div style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);margin-top:3px;">${escapeHtml(row.time)}</div>` : '';
+    return `<tr class="${row.isDuplicate ? 'import-dup-row' : ''}">
+      <td><input type="checkbox" ${row.selected ? 'checked' : ''} onchange="parsedImportRows[${idx}].selected = this.checked; updateImportCounter();"></td>
+      <td>
+        <input type="date" value="${escapeHtml(row.date)}" onchange="parsedImportRows[${idx}].date = this.value">
+        ${timeTag}
+      </td>
       <td>
         <select onchange="changeImportRowType(${idx}, this.value)">
           <option value="expense" ${row.type === 'expense' ? 'selected' : ''}>Расход (−)</option>
           <option value="income" ${row.type === 'income' ? 'selected' : ''}>Доход (+)</option>
         </select>
       </td>
-      <td><input type="text" value="${escapeHtml(row.desc)}" style="width:100%" onchange="parsedImportRows[${idx}].desc = this.value"></td>
+      <td>
+        <input type="text" value="${escapeHtml(row.desc)}" style="width:100%" onchange="parsedImportRows[${idx}].desc = this.value">
+        ${dupBadge}
+      </td>
       <td><select onchange="updateImportRowCategory(${idx}, this.value)">${options}</select></td>
-      <td style="font-family:var(--font-mono);font-weight:600" class="${row.type === 'income' ? 'val-pos' : 'val-neg'}">
+      <td style="font-family:var(--font-mono);font-weight:600;white-space:nowrap;" class="${row.type === 'income' ? 'val-pos' : 'val-neg'}">
         ${row.type === 'income' ? '+' : '−'}${row.amount.toLocaleString('ru-RU')}
       </td>
     </tr>`;
   }).join('');
+}
+
+function updateImportCounter() {
+  const dupCount = parsedImportRows.filter(r => r.isDuplicate).length;
+  const selCount = parsedImportRows.filter(r => r.selected).length;
+  const metaParts = [];
+  if (lastImportSourceLabel) metaParts.push(lastImportSourceLabel);
+  metaParts.push(`выбрано: ${selCount}`);
+  if (dupCount > 0) metaParts.push(`дублей: ${dupCount}`);
+  const el = document.getElementById('importSummaryText');
+  if (el) el.textContent = `Распознано операций: ${parsedImportRows.length} (${metaParts.join(' • ')})`;
 }
 
 function changeImportRowType(idx, newType) {
@@ -5445,10 +5920,10 @@ function commitImportedTransactions() {
       accountId: acc.id,
       amount: r.amount,
       date: r.date,
-      time: '',
+      time: r.time || '',
       category: r.category,
       desc: r.desc,
-      excluded: false
+      excluded: !!r.excluded
     };
     state.transactions.push(newTx);
     applyTxEffect(newTx, 1);

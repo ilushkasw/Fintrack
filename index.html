@@ -797,6 +797,91 @@
   }
   .auth-link-btn:hover { color: var(--text-main); }
 
+
+  /* Secondary KPI line (e.g. С учетом кредиток inside Собственные средства card) */
+  .kpi-secondary-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(42, 48, 60, 0.75);
+    flex-wrap: wrap;
+  }
+  .kpi-secondary-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+  .kpi-secondary-val {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  /* Monthly Expense Progress Card */
+  .exp-progress-track {
+    width: 100%;
+    height: 8px;
+    background: var(--bg-base);
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 10px;
+  }
+  .exp-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--green);
+    transition: width 0.3s ease, background-color 0.2s ease;
+  }
+  .exp-progress-fill.fill-ok { background: var(--green); }
+  .exp-progress-fill.fill-warn { background: var(--amber); }
+  .exp-progress-fill.fill-over { background: var(--red); }
+  .exp-progress-fill.fill-none { background: #4b5563; }
+
+  .exp-goal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(42, 48, 60, 0.65);
+    font-size: 12px;
+    font-family: var(--font-mono);
+    color: var(--text-main);
+  }
+
+  /* Forecast Active / Archive tabs */
+  .fc-tabs {
+    display: inline-flex;
+    gap: 4px;
+    background: var(--bg-base);
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+  }
+  .fc-tab {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .fc-tab:hover { color: var(--text-main); }
+  .fc-tab.active {
+    background: rgba(59, 130, 246, 0.18);
+    color: #60a5fa;
+    font-weight: 600;
+  }
+
 </style>
 </head>
 <body>
@@ -927,14 +1012,28 @@
     </div>
     <div class="grid-4">
       <div class="card">
-        <div class="card-label"><span>Общий капитал</span><span>RUB экв.</span></div>
-        <div class="card-value" id="kpiNetWorth">0 ₽</div>
+        <div class="card-label"><span>Собственные средства</span><span>Дебет / Нал</span></div>
+        <div class="card-value val-blue" id="kpiAssets">0 ₽</div>
+        <div class="kpi-secondary-row">
+          <span class="kpi-secondary-label">С учётом кредиток:</span>
+          <span class="kpi-secondary-val" id="kpiNetWorth">0 ₽</span>
+        </div>
         <div class="card-sub" id="kpiNetWorthSub">Активные активы за вычетом долгов</div>
       </div>
       <div class="card">
-        <div class="card-label"><span>Собственные средства</span><span>Дебет / Нал</span></div>
-        <div class="card-value val-blue" id="kpiAssets">0 ₽</div>
-        <div class="card-sub" id="kpiAssetsUsd">0.00 $</div>
+        <div class="card-label">
+          <span>Расход за месяц</span>
+          <button type="button" class="pill-toggle" id="kpiMonthExpPct" onclick="openMonthlyExpenseGoalEditor()" title="Нажмите, чтобы задать или изменить прогноз расхода на месяц">Без цели</button>
+        </div>
+        <div class="card-value" id="kpiMonthExpSpent">0 ₽</div>
+        <div class="exp-progress-track" title="Процент расхода от цели на месяц">
+          <div class="exp-progress-fill fill-none" id="kpiMonthExpBar" style="width:0%"></div>
+        </div>
+        <div class="card-sub" id="kpiMonthExpRemain" style="font-size:11px;margin-top:6px;">Осталось до цели потратить: —</div>
+        <div class="exp-goal-footer">
+          <span id="kpiMonthExpGoal">Цель: не задана</span>
+          <button type="button" class="btn btn-icon btn-ghost" style="padding:2px 7px;font-size:11px;" onclick="openMonthlyExpenseGoalEditor()" title="Задать / изменить цель расхода на месяц">✎</button>
+        </div>
       </div>
       <div class="card">
         <div class="card-label"><span>Кредитный долг</span><span>Кредитки</span></div>
@@ -1262,7 +1361,7 @@
 
     <div class="grid-3">
       <div class="card">
-        <div class="card-label"><span>Общий капитал на дату</span><span id="tmDateLabel">—</span></div>
+        <div class="card-label"><span>С учётом кредиток на дату</span><span id="tmDateLabel">—</span></div>
         <div class="card-value" id="tmNetWorth">0 ₽</div>
         <div class="card-sub" id="tmModeNote">—</div>
       </div>
@@ -1301,6 +1400,54 @@
 
   <!-- VIEW 5: FORECASTS -->
   <section id="view-forecasts" class="view-section">
+    <div class="card" id="monthlyExpenseForecastCard" style="margin-bottom:20px;">
+      <div class="section-header">
+        <span>Прогноз расхода на месяц (цель трат)</span>
+        <span style="font-size:12px;font-weight:400;color:var(--text-muted)">Интегрирован с плашкой «Расход за месяц» на главной и расчётом «Баланс на дату»</span>
+      </div>
+      <form onsubmit="saveMonthlyExpenseForecast(event)" class="form-grid" style="margin-bottom:16px;">
+        <input type="hidden" id="mefEditId">
+        <div class="field">
+          <label>Период действия</label>
+          <select id="mefMonth" required></select>
+        </div>
+        <div class="field">
+          <label>Цель расхода за месяц (₽)</label>
+          <input type="number" id="mefAmount" step="0.01" min="1" placeholder="Например: 70000" required>
+        </div>
+        <div class="field">
+          <label>Счёт списания (для «Баланса на дату»)</label>
+          <select id="mefAccount"></select>
+        </div>
+        <div class="field" style="grid-column: span 2;">
+          <label>Комментарий (опционально)</label>
+          <input type="text" id="mefComment" placeholder="Например: Общий бюджет на еду, транспорт и бытовые траты">
+        </div>
+        <div class="field">
+          <button type="submit" class="btn btn-amber" id="mefSubmitBtn">+ Сохранить цель</button>
+        </div>
+      </form>
+      <label class="checkbox-row" style="margin-bottom:12px;">
+        <input type="checkbox" id="mefExcludeTransfers" checked>
+        <span>Не включать «Перевод между счетами» в фактический расход за месяц</span>
+      </label>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Период</th>
+              <th>Цель (₽/мес)</th>
+              <th>Потрачено / Остаток</th>
+              <th>Счёт в прогнозе</th>
+              <th>Комментарий</th>
+              <th style="text-align:right;">Действия</th>
+            </tr>
+          </thead>
+          <tbody id="monthlyExpenseTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="card" style="margin-bottom:20px;">
       <div class="section-header"><span>Новый прогнозируемый доход или расход</span></div>
       <form onsubmit="addForecast(event)" class="form-grid">
@@ -1347,13 +1494,25 @@
 
     <div class="card">
       <div class="section-header">
-        <span>Запланированные операции</span>
-        <span style="font-size:12px;font-weight:400;color:var(--text-muted)">«Исполнить» — переносит по плановой сумме; «Факт» — позволяет указать реальную сумму; «✎» — редактировать прогноз</span>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span>Запланированные операции</span>
+          <div class="fc-tabs">
+            <button type="button" class="fc-tab active" id="fcTabActive" onclick="setForecastTab('active')">Активные (0)</button>
+            <button type="button" class="fc-tab" id="fcTabArchive" onclick="setForecastTab('archive')">Архив исполненных (0)</button>
+          </div>
+        </div>
+        <span id="fcTableHint" style="font-size:12px;font-weight:400;color:var(--text-muted)">«Исполнить» — переносит в журнал и архив; «Факт» — указать реальную сумму; «✎» — редактировать</span>
       </div>
-      <div class="table-wrap">
+      <div id="fcActiveWrap" class="table-wrap">
         <table>
           <thead><tr><th>Дата</th><th>Тип</th><th>Счет</th><th>Категория</th><th>Повтор</th><th>Комментарий</th><th>Сумма</th><th></th></tr></thead>
           <tbody id="forecastsTableBody"></tbody>
+        </table>
+      </div>
+      <div id="fcArchiveWrap" class="table-wrap" style="display:none;">
+        <table>
+          <thead><tr><th>Дата факта / плана</th><th>Тип</th><th>Счет</th><th>Категория</th><th>Комментарий</th><th>План / Факт</th><th style="text-align:right;">Действия</th></tr></thead>
+          <tbody id="forecastsArchiveBody"></tbody>
         </table>
       </div>
     </div>
@@ -2028,7 +2187,7 @@ const KEYWORD_RULES = [
 const STORAGE_KEY = 'fintrack_vtb_tbank_exact_v1';
 
 // Чистая стартовая структура (личные данные загружаются с Google Диска)
-const PRESET_DATA = {"owner":"Личные финансы","period":"2025-2026","usdRate":95,"storageKey":"fintrack_vtb_tbank_exact_v1","rev":0,"updatedAt":null,"accounts":[],"categories":[{"name":"Перевод между счетами","color":"#64748B"},{"name":"Переводы и комиссии","color":"#3B82F6"},{"name":"Наличные и банкоматы","color":"#8B5CF6"},{"name":"Прочие расходы","color":"#94A3B8"},{"name":"Продукты и супермаркеты","color":"#10B981"},{"name":"Одежда и маркетплейсы","color":"#EC4899"},{"name":"Кафе и рестораны","color":"#F59E0B"},{"name":"Развлечения и игры","color":"#A855F7"},{"name":"Здоровье и аптеки","color":"#EF4444"},{"name":"Авто и топливо","color":"#F97316"},{"name":"Связь, интернет и подписки","color":"#06B6D4"},{"name":"Ремонт и стройматериалы","color":"#84CC16"},{"name":"Налоги, госуслуги и штрафы","color":"#6366F1"},{"name":"Транспорт и такси","color":"#14B8A6"},{"name":"Зарплата / Аванс","color":"#22C55E"},{"name":"Кэшбэк и проценты","color":"#EAB308"},{"name":"Подарки и возвраты","color":"#D946EF"},{"name":"Прочие доходы","color":"#2DD4BF"}],"forecasts":[],"goals":[],"customRules":{},"transactions":[]};
+const PRESET_DATA = {"owner":"Личные финансы","period":"2025-2026","usdRate":95,"storageKey":"fintrack_vtb_tbank_exact_v1","rev":0,"updatedAt":null,"accounts":[],"categories":[{"name":"Перевод между счетами","color":"#64748B"},{"name":"Переводы и комиссии","color":"#3B82F6"},{"name":"Наличные и банкоматы","color":"#8B5CF6"},{"name":"Прочие расходы","color":"#94A3B8"},{"name":"Продукты и супермаркеты","color":"#10B981"},{"name":"Одежда и маркетплейсы","color":"#EC4899"},{"name":"Кафе и рестораны","color":"#F59E0B"},{"name":"Развлечения и игры","color":"#A855F7"},{"name":"Здоровье и аптеки","color":"#EF4444"},{"name":"Авто и топливо","color":"#F97316"},{"name":"Связь, интернет и подписки","color":"#06B6D4"},{"name":"Ремонт и стройматериалы","color":"#84CC16"},{"name":"Налоги, госуслуги и штрафы","color":"#6366F1"},{"name":"Транспорт и такси","color":"#14B8A6"},{"name":"Зарплата / Аванс","color":"#22C55E"},{"name":"Кэшбэк и проценты","color":"#EAB308"},{"name":"Подарки и возвраты","color":"#D946EF"},{"name":"Прочие доходы","color":"#2DD4BF"}],"forecasts":[],"forecastArchive":[],"monthlyExpenseForecasts":[],"goals":[],"customRules":{},"transactions":[]};
 
 const PRESET_ACC_META_BY_ID = {};
 PRESET_DATA.accounts.forEach(a => {
@@ -2052,6 +2211,7 @@ let opsPageLimit = 200;
 let showClosedOnDash = false;
 let hideExcludedOnDash = false;
 let lastImportSourceLabel = '';
+let activeForecastTab = 'active';
 
 // ==========================================
 // SAFE LOCAL DATE HELPERS
@@ -2336,9 +2496,142 @@ function computeAccountBalanceOnDate(acc, targetDate, includeForecasts = true) {
   };
 }
 
+function isForecastArchived(fc) {
+  return !!(fc && (fc.archived || (fc.repeat === 'none' && (fc.executedCount || 0) > 0)));
+}
+
+function getMonthlyExpenseRuleForMonth(ym) {
+  if (!Array.isArray(state.monthlyExpenseForecasts) || !state.monthlyExpenseForecasts.length) return null;
+  const exact = state.monthlyExpenseForecasts.find(m => m.month === ym && Number(m.amount) > 0);
+  if (exact) return exact;
+  return state.monthlyExpenseForecasts.find(m => m.month === 'ALL' && Number(m.amount) > 0) || null;
+}
+
+function getMonthlyExpenseSpentRub(ym, excludeTransfers = true) {
+  let total = 0;
+  state.transactions.forEach(tx => {
+    if (isTxExcludedEffective(tx)) return;
+    if (tx.type !== 'expense') return;
+    if (!(tx.date || '').startsWith(ym)) return;
+    if (excludeTransfers && tx.category === 'Перевод между счетами') return;
+    const acc = getAccount(tx.accountId);
+    total += toRub(tx.amount, acc ? acc.currency : 'RUB');
+  });
+  return cleanZero(total);
+}
+
+function getSpecificPendingExpenseForecastsRub(ym, endDateBound = null) {
+  const [y, m] = ym.split('-').map(Number);
+  const monthEnd = new Date(y, m, 0, 23, 59, 59);
+  const bound = (endDateBound && endDateBound < monthEnd) ? endDateBound : monthEnd;
+  let total = 0;
+  state.forecasts.forEach(fc => {
+    if (fc.type !== 'expense') return;
+    const acc = getAccount(fc.accountId);
+    if (isAccountExcluded(acc)) return;
+    const occs = getForecastOccurrences(fc, bound, 'pending');
+    occs.forEach(d => {
+      const ds = formatLocalDate(d);
+      if (acc && !isAccountActiveOnDate(acc, ds)) return;
+      if (getMonthKeyFromDate(d) === ym) {
+        total += toRub(fc.amount, acc ? acc.currency : 'RUB');
+      }
+    });
+  });
+  return cleanZero(total);
+}
+
+/**
+ * Рассчитывает прогнозируемые остаточные расходы по целям «Расход за месяц»
+ * от сегодняшнего дня до targetDate (для «Баланса на дату»).
+ * Учитывает уже потраченные в текущем месяце суммы и точечные прогнозы расходов, чтобы избежать задвоения.
+ */
+function computeMonthlyExpenseProjectionUntilDate(targetDate, includeForecasts = true) {
+  const empty = { totalRub: 0, byAccountId: {}, unassignedRub: 0, breakdown: [] };
+  if (!includeForecasts || !targetDate) return empty;
+  const today = todayStr();
+  if (targetDate <= today) return empty;
+  if (!Array.isArray(state.monthlyExpenseForecasts) || !state.monthlyExpenseForecasts.length) return empty;
+
+  const todayObj = parseLocalDate(today);
+  const targetObj = parseLocalDate(targetDate);
+  if (!todayObj || !targetObj || targetObj <= todayObj) return empty;
+
+  const startYm = today.slice(0, 7);
+  const endYm = targetDate.slice(0, 7);
+
+  let curY = todayObj.getFullYear();
+  let curM = todayObj.getMonth() + 1;
+  const byAccountId = {};
+  let unassignedRub = 0;
+  let totalRub = 0;
+  const breakdown = [];
+
+  let safety = 0;
+  while (safety++ < 240) {
+    const ym = `${curY}-${String(curM).padStart(2, '0')}`;
+    if (ym > endYm) break;
+
+    const rule = getMonthlyExpenseRuleForMonth(ym);
+    if (rule && Number(rule.amount) > 0) {
+      const daysInMonth = new Date(curY, curM, 0).getDate();
+      let frac = 1;
+      if (ym === startYm) {
+        const daysLeftInMonth = daysInMonth - todayObj.getDate();
+        if (daysLeftInMonth <= 0) {
+          frac = 0;
+        } else if (endYm > ym) {
+          frac = 1;
+        } else {
+          const daysCovered = targetObj.getDate() - todayObj.getDate();
+          frac = Math.max(0, Math.min(1, daysCovered / daysLeftInMonth));
+        }
+      } else if (ym === endYm) {
+        frac = Math.max(0, Math.min(1, targetObj.getDate() / daysInMonth));
+      } else {
+        frac = 1;
+      }
+
+      if (frac > 0) {
+        const goalRub = Number(rule.amount) || 0;
+        const spentRub = getMonthlyExpenseSpentRub(ym, rule.excludeTransfers !== false);
+        const specificFcRub = getSpecificPendingExpenseForecastsRub(ym, targetObj);
+        const remFullRub = cleanZero(Math.max(0, goalRub - spentRub - specificFcRub));
+        const appliedRub = cleanZero(remFullRub * frac);
+
+        if (appliedRub > 0) {
+          const acc = rule.accountId ? getAccount(rule.accountId) : null;
+          const useAcc = acc && !isAccountExcluded(acc) && isAccountActiveOnDate(acc, targetDate);
+          if (useAcc) {
+            byAccountId[acc.id] = cleanZero((byAccountId[acc.id] || 0) + appliedRub);
+          } else {
+            unassignedRub = cleanZero(unassignedRub + appliedRub);
+          }
+          totalRub = cleanZero(totalRub + appliedRub);
+          breakdown.push({
+            ym,
+            goalRub,
+            spentRub,
+            specificFcRub,
+            remFullRub,
+            appliedRub,
+            fraction: frac,
+            accountId: useAcc ? acc.id : ''
+          });
+        }
+      }
+    }
+
+    curM++;
+    if (curM > 12) { curM = 1; curY++; }
+  }
+
+  return { totalRub, byAccountId, unassignedRub, breakdown };
+}
+
 function getForecastOccurrences(fc, endBoundDate, mode = 'pending') {
   if (!fc || !fc.date) return [];
-  if (mode === 'pending' && fc.repeat === 'none' && (fc.executedCount || 0) > 0) {
+  if (mode === 'pending' && isForecastArchived(fc)) {
     return [];
   }
 
@@ -2472,8 +2765,18 @@ function normalizeLoadedState(raw) {
     forecasts: Array.isArray(raw.forecasts) ? raw.forecasts.map(fc => ({
       ...fc,
       startDate: fc.startDate || fc.date,
-      executedCount: Number(fc.executedCount) || 0
+      executedCount: Number(fc.executedCount) || 0,
+      archived: !!fc.archived || (fc.repeat === 'none' && (Number(fc.executedCount) || 0) > 0)
     })) : [],
+    forecastArchive: Array.isArray(raw.forecastArchive) ? raw.forecastArchive : [],
+    monthlyExpenseForecasts: Array.isArray(raw.monthlyExpenseForecasts) ? raw.monthlyExpenseForecasts.map(m => ({
+      id: m.id || ('mef_' + Math.random().toString(36).slice(2, 8)),
+      month: m.month || 'ALL',
+      amount: Number(m.amount) || 0,
+      accountId: m.accountId || '',
+      excludeTransfers: m.excludeTransfers !== false,
+      comment: m.comment || ''
+    })).filter(m => m.amount > 0) : [],
     goals: Array.isArray(raw.goals) ? raw.goals : [],
     customRules: (raw.customRules && typeof raw.customRules === 'object') ? raw.customRules : {},
     transactions: rawTxs.map(tx => ({
@@ -4130,6 +4433,7 @@ function saveEditedForecast(e) {
   }
   if (document.getElementById('editFcResetExec').checked) {
     fc.executedCount = 0;
+    fc.archived = false;
   }
 
   syncCategoriesFromState();
@@ -4163,10 +4467,27 @@ function recordForecastExecution(fc, actualAmount, actualDate, customDesc) {
   state.transactions.push(newTx);
   applyTxEffect(newTx, 1);
 
+  const plannedDateBefore = fc.date;
   fc.executedCount = (fc.executedCount || 0) + 1;
   fc.lastExecutedDate = actualDate;
+  fc.lastExecutedAmount = actualAmount;
 
   if (fc.repeat === 'monthly' || fc.repeat === 'weekly') {
+    if (!Array.isArray(state.forecastArchive)) state.forecastArchive = [];
+    state.forecastArchive.push({
+      id: 'fca_' + Date.now(),
+      forecastId: fc.id,
+      type: fc.type,
+      accountId: fc.accountId,
+      category: fc.category,
+      planDate: plannedDateBefore,
+      actualDate: actualDate,
+      planAmount: fc.amount,
+      actualAmount: actualAmount,
+      comment: fc.comment,
+      repeat: fc.repeat
+    });
+
     if (!fc.startDate) fc.startDate = fc.date;
     const baseStart = parseLocalDate(fc.startDate);
     const curDate = parseLocalDate(fc.date);
@@ -4180,6 +4501,8 @@ function recordForecastExecution(fc, actualAmount, actualDate, customDesc) {
       }
       fc.date = formatLocalDate(nextDate);
     }
+  } else {
+    fc.archived = true;
   }
 
   return true;
@@ -4239,6 +4562,166 @@ function deleteForecast(id) {
   renderAll();
 }
 
+function setForecastTab(tab) {
+  activeForecastTab = tab === 'archive' ? 'archive' : 'active';
+  renderForecasts();
+}
+
+function restoreForecastFromArchive(id) {
+  const fc = state.forecasts.find(f => f.id === id);
+  if (!fc) return;
+  fc.archived = false;
+  fc.executedCount = 0;
+  saveState();
+  renderAll();
+  showToast('Прогноз возвращён из архива в активные');
+}
+
+function deleteArchiveSnapshot(id) {
+  if (!confirm('Удалить запись из архива исполненных прогнозов?')) return;
+  state.forecastArchive = (state.forecastArchive || []).filter(a => a.id !== id);
+  saveState();
+  renderAll();
+  showToast('Запись удалена из архива');
+}
+
+function openMonthlyExpenseGoalEditor() {
+  switchView('forecasts');
+  const curYm = currentMonthStr();
+  const existing = getMonthlyExpenseRuleForMonth(curYm);
+  if (existing) {
+    editMonthlyExpenseForecast(existing.id);
+  } else {
+    const mSel = document.getElementById('mefMonth');
+    if (mSel) mSel.value = curYm;
+  }
+  setTimeout(() => {
+    const card = document.getElementById('monthlyExpenseForecastCard');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const amtEl = document.getElementById('mefAmount');
+    if (amtEl) amtEl.focus();
+  }, 80);
+}
+
+function populateMonthlyExpenseFormSelects() {
+  const mSel = document.getElementById('mefMonth');
+  if (mSel) {
+    const prev = mSel.value;
+    const now = new Date();
+    const opts = [`<option value="ALL">Каждый месяц (по умолчанию)</option>`];
+    const curYm = currentMonthStr();
+    const extraMonths = new Set();
+    for (let offset = -1; offset <= 12; offset++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      extraMonths.add(getMonthKeyFromDate(d));
+    }
+    (state.monthlyExpenseForecasts || []).forEach(m => {
+      if (m.month && m.month !== 'ALL') extraMonths.add(m.month);
+    });
+    [...extraMonths].sort().forEach(ym => {
+      opts.push(`<option value="${ym}">${formatMonthLabel(ym)}${ym === curYm ? ' • текущий' : ''}</option>`);
+    });
+    mSel.innerHTML = opts.join('');
+    if (prev && [...mSel.options].some(o => o.value === prev)) {
+      mSel.value = prev;
+    } else {
+      mSel.value = curYm;
+    }
+  }
+
+  const accSel = document.getElementById('mefAccount');
+  if (accSel) {
+    const prev = accSel.value;
+    const today = todayStr();
+    accSel.innerHTML = `<option value="">Общий (все счета)</option>` + state.accounts.map(a => {
+      const tag = isAccountClosed(a, today) ? ' [Закрыт]' : '';
+      return `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}${tag} (${formatMoney(a.balance, a.currency)})</option>`;
+    }).join('');
+    if (prev && [...accSel.options].some(o => o.value === prev)) accSel.value = prev;
+  }
+}
+
+function saveMonthlyExpenseForecast(e) {
+  e.preventDefault();
+  const editId = document.getElementById('mefEditId').value;
+  const month = document.getElementById('mefMonth').value;
+  const amount = cleanZero(parseFloat(document.getElementById('mefAmount').value));
+  const accountId = document.getElementById('mefAccount').value || '';
+  const comment = document.getElementById('mefComment').value.trim();
+  const excludeTransfers = !!document.getElementById('mefExcludeTransfers')?.checked;
+
+  if (!(amount > 0)) return;
+  if (!Array.isArray(state.monthlyExpenseForecasts)) state.monthlyExpenseForecasts = [];
+
+  if (editId) {
+    const existing = state.monthlyExpenseForecasts.find(m => m.id === editId);
+    if (existing) {
+      state.monthlyExpenseForecasts = state.monthlyExpenseForecasts.filter(m => m.id === editId || m.month !== month);
+      existing.month = month;
+      existing.amount = amount;
+      existing.accountId = accountId;
+      existing.comment = comment;
+      existing.excludeTransfers = excludeTransfers;
+    }
+    showToast('Прогноз расхода на месяц обновлён');
+  } else {
+    const sameMonth = state.monthlyExpenseForecasts.find(m => m.month === month);
+    if (sameMonth) {
+      sameMonth.amount = amount;
+      sameMonth.accountId = accountId;
+      sameMonth.comment = comment;
+      sameMonth.excludeTransfers = excludeTransfers;
+      showToast('Цель расхода на выбранный период обновлена');
+    } else {
+      state.monthlyExpenseForecasts.push({
+        id: 'mef_' + Date.now(),
+        month,
+        amount,
+        accountId,
+        excludeTransfers,
+        comment
+      });
+      showToast('Прогноз расхода на месяц добавлен');
+    }
+  }
+
+  document.getElementById('mefEditId').value = '';
+  document.getElementById('mefAmount').value = '';
+  document.getElementById('mefComment').value = '';
+  const btn = document.getElementById('mefSubmitBtn');
+  if (btn) btn.textContent = '+ Сохранить цель';
+
+  saveState();
+  renderAll();
+}
+
+function editMonthlyExpenseForecast(id) {
+  const m = (state.monthlyExpenseForecasts || []).find(x => x.id === id);
+  if (!m) return;
+  populateMonthlyExpenseFormSelects();
+  document.getElementById('mefEditId').value = m.id;
+  document.getElementById('mefMonth').value = m.month;
+  document.getElementById('mefAmount').value = m.amount;
+  document.getElementById('mefAccount').value = m.accountId || '';
+  document.getElementById('mefComment').value = m.comment || '';
+  document.getElementById('mefExcludeTransfers').checked = m.excludeTransfers !== false;
+  const btn = document.getElementById('mefSubmitBtn');
+  if (btn) btn.textContent = '✓ Обновить цель';
+}
+
+function deleteMonthlyExpenseForecast(id) {
+  if (!confirm('Удалить этот прогноз расхода на месяц?')) return;
+  state.monthlyExpenseForecasts = (state.monthlyExpenseForecasts || []).filter(m => m.id !== id);
+  if (document.getElementById('mefEditId').value === id) {
+    document.getElementById('mefEditId').value = '';
+    const btn = document.getElementById('mefSubmitBtn');
+    if (btn) btn.textContent = '+ Сохранить цель';
+  }
+  saveState();
+  renderAll();
+  showToast('Прогноз расхода на месяц удалён');
+}
+
 function computeForecastsByMonth(monthKeys, curMode = 'ALL_RUB', mode = 'pending') {
   const planInc = monthKeys.map(() => 0);
   const planExp = monthKeys.map(() => 0);
@@ -4271,6 +4754,24 @@ function computeForecastsByMonth(monthKeys, curMode = 'ALL_RUB', mode = 'pending
       }
     });
   });
+
+  // Учитываем прогноз расхода на месяц (остаток сверх факта и точечных прогнозов расходов, без задвоения)
+  if ((curMode === 'ALL_RUB' || curMode === 'RUB') && Array.isArray(state.monthlyExpenseForecasts) && state.monthlyExpenseForecasts.length) {
+    const curYm = currentMonthStr();
+    monthKeys.forEach((mk, idx) => {
+      const rule = getMonthlyExpenseRuleForMonth(mk);
+      if (!rule || !(rule.amount > 0)) return;
+      if (mode === 'pending') {
+        if (mk < curYm) return;
+        const spent = getMonthlyExpenseSpentRub(mk, rule.excludeTransfers !== false);
+        const extra = cleanZero(Math.max(0, rule.amount - spent - planExp[idx]));
+        if (extra > 0) planExp[idx] = cleanZero(planExp[idx] + extra);
+      } else {
+        const extra = cleanZero(Math.max(0, rule.amount - planExp[idx]));
+        if (extra > 0) planExp[idx] = cleanZero(planExp[idx] + extra);
+      }
+    });
+  }
 
   return { planInc, planExp };
 }
@@ -4398,6 +4899,33 @@ function renderPlanFact() {
       expByCat[tx.category].fact += val;
     }
   });
+
+  // Добавляем остаток цели «Прогноз расхода на месяц» в План / Факт без задвоения
+  if (Array.isArray(state.monthlyExpenseForecasts) && state.monthlyExpenseForecasts.length) {
+    const curYm = currentMonthStr();
+    const mefCat = 'Прогноз расхода на месяц';
+    periodKeys.forEach(mk => {
+      const rule = getMonthlyExpenseRuleForMonth(mk);
+      if (!rule || !(rule.amount > 0)) return;
+      const specPlan = plannedItems.filter(p => p.type === 'expense' && (p.date || '').startsWith(mk)).reduce((s, p) => s + p.amount, 0);
+      const extraPlan = cleanZero(Math.max(0, rule.amount - specPlan));
+      if (extraPlan > 0) {
+        planExpTotal += extraPlan;
+        if (!expByCat[mefCat]) expByCat[mefCat] = { plan: 0, fact: 0, pending: 0 };
+        expByCat[mefCat].plan += extraPlan;
+      }
+      if (mk >= curYm) {
+        const spentMk = getMonthlyExpenseSpentRub(mk, rule.excludeTransfers !== false);
+        const specPend = pendingItems.filter(p => p.type === 'expense' && (p.date || '').startsWith(mk)).reduce((s, p) => s + p.amount, 0);
+        const extraPend = cleanZero(Math.max(0, rule.amount - spentMk - specPend));
+        if (extraPend > 0) {
+          pendExpTotal += extraPend;
+          if (!expByCat[mefCat]) expByCat[mefCat] = { plan: 0, fact: 0, pending: 0 };
+          expByCat[mefCat].pending += extraPend;
+        }
+      }
+    });
+  }
 
   const incBadge = document.getElementById('pfIncPct');
   const expBadge = document.getElementById('pfExpPct');
@@ -4546,6 +5074,8 @@ function renderTimeMachine() {
 
   document.getElementById('tmDateLabel').textContent = formatRuDate(targetDate);
 
+  const mefProj = computeMonthlyExpenseProjectionUntilDate(targetDate, includeForecasts);
+
   let assetsRub = 0, assetsUsd = 0, debtRub = 0;
   let activeCount = 0;
   const rows = [];
@@ -4554,10 +5084,18 @@ function renderTimeMachine() {
 
   state.accounts.forEach(acc => {
     const res = computeAccountBalanceOnDate(acc, targetDate, includeForecasts);
-    const val = res.balance;
+    let val = res.balance;
+    let sourceText = res.source;
     const isExcluded = isAccountExcluded(acc);
     const isActive = res.status === 'active';
     const isCounted = isActive && !isExcluded;
+
+    const accMefRub = isCounted ? (mefProj.byAccountId[acc.id] || 0) : 0;
+    if (accMefRub > 0) {
+      const accMefCur = acc.currency === 'USD' ? cleanZero(accMefRub / state.usdRate) : accMefRub;
+      val = cleanZero(val - accMefCur);
+      sourceText += ` + расход за месяц (−${formatMoney(accMefCur, acc.currency)})`;
+    }
 
     if (isCounted) {
       activeCount++;
@@ -4599,10 +5137,43 @@ function renderTimeMachine() {
         <td style="font-family:var(--font-mono);white-space:nowrap;" class="${!isActive ? '' : (diff >= 0 ? 'val-pos' : 'val-neg')}">
           ${isActive ? ((diff >= 0 ? '+' : '') + formatMoney(diff, acc.currency)) : '—'}
         </td>
-        <td style="font-size:12px;color:var(--text-muted);">${escapeHtml(res.source)}</td>
+        <td style="font-size:12px;color:var(--text-muted);">${escapeHtml(sourceText)}</td>
       </tr>
     `);
   });
+
+  if (mefProj.unassignedRub > 0) {
+    if (assetsRub >= mefProj.unassignedRub) {
+      assetsRub = cleanZero(assetsRub - mefProj.unassignedRub);
+    } else {
+      const overflow = cleanZero(mefProj.unassignedRub - assetsRub);
+      assetsRub = 0;
+      debtRub = cleanZero(debtRub - overflow);
+    }
+
+    const unassignedParts = mefProj.breakdown.filter(b => !b.accountId);
+    const periodSpan = unassignedParts.length > 1
+      ? `${unassignedParts[0].ym} .. ${unassignedParts[unassignedParts.length - 1].ym}`
+      : (unassignedParts[0]?.ym || '');
+    const detailsStr = unassignedParts
+      .map(b => `${b.ym}: −${formatMoney(b.appliedRub, 'RUB')}${b.fraction < 0.999 ? ` (${Math.round(b.fraction * 100)}% остатка)` : ''}`)
+      .join('; ');
+
+    rows.push(`
+      <tr style="background:rgba(245, 158, 11, 0.06);">
+        <td>
+          <strong>📉 Прогноз расхода за месяц</strong>
+          <div style="font-size:11px;color:var(--text-muted)">Остаток от месячных целей трат (общий по всем счетам)</div>
+        </td>
+        <td><span class="badge badge-bank">Прогноз</span></td>
+        <td style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);white-space:nowrap;">${escapeHtml(periodSpan)}</td>
+        <td style="font-family:var(--font-mono);color:var(--text-muted);">—</td>
+        <td style="font-family:var(--font-mono);font-weight:600;white-space:nowrap;" class="val-neg">−${formatMoney(mefProj.unassignedRub, 'RUB')}</td>
+        <td style="font-family:var(--font-mono);white-space:nowrap;" class="val-neg">−${formatMoney(mefProj.unassignedRub, 'RUB')}</td>
+        <td style="font-size:12px;color:var(--text-muted);">${escapeHtml(detailsStr)}</td>
+      </tr>
+    `);
+  }
 
   document.getElementById('tmAccountsTable').innerHTML = rows.join('') || '<tr><td colspan="7" style="color:var(--text-muted)">На выбранную дату нет открытых счетов</td></tr>';
 
@@ -4613,9 +5184,18 @@ function renderTimeMachine() {
   document.getElementById('tmAssetsUsd').textContent = `Включая ${formatMoney(assetsUsd, 'USD')}`;
   document.getElementById('tmDebt').textContent = formatMoney(debtRub, 'RUB');
   document.getElementById('tmActiveCountBadge').textContent = `Активных: ${activeCount} из ${state.accounts.length}`;
-  document.getElementById('tmModeNote').textContent = targetDate < today
-    ? 'Реконструкция по истории счетов, сверкам и операциям'
-    : (includeForecasts ? 'Факт + неисполненные прогнозы до даты' : 'Только по фактическим записям');
+
+  let modeNote = '';
+  if (targetDate < today) {
+    modeNote = 'Реконструкция по истории счетов, сверкам и операциям';
+  } else if (includeForecasts) {
+    modeNote = mefProj.totalRub > 0
+      ? `Факт + прогнозы + расход за месяц (−${formatMoney(mefProj.totalRub, 'RUB')})`
+      : 'Факт + неисполненные прогнозы до даты';
+  } else {
+    modeNote = 'Только по фактическим записям';
+  }
+  document.getElementById('tmModeNote').textContent = modeNote;
 }
 
 function populateAccountSelect(selectId) {
@@ -4741,14 +5321,79 @@ function renderDashboard() {
   });
 
   const netWorth = cleanZero(assetsRub + debtRub);
-  document.getElementById('kpiNetWorth').textContent = formatMoney(netWorth, 'RUB');
-  document.getElementById('kpiNetWorth').className = 'card-value ' + (netWorth >= 0 ? 'val-pos' : 'val-neg');
-  document.getElementById('kpiNetWorthSub').textContent = excludedAccounts.length > 0
-    ? `Без учёта скрытых счетов (${excludedAccounts.length})`
-    : 'Активные активы за вычетом долгов';
   document.getElementById('kpiAssets').textContent = formatMoney(assetsRub, 'RUB');
-  document.getElementById('kpiAssetsUsd').textContent = `В т.ч. валютные счета: ${formatMoney(assetsUsd, 'USD')}`;
+  const nwEl = document.getElementById('kpiNetWorth');
+  nwEl.textContent = formatMoney(netWorth, 'RUB');
+  nwEl.className = 'kpi-secondary-val ' + (netWorth >= 0 ? 'val-pos' : 'val-neg');
+  const subParts = [];
+  if (Math.abs(assetsUsd) >= 0.01) subParts.push(`валюта: ${formatMoney(assetsUsd, 'USD')}`);
+  if (excludedAccounts.length > 0) subParts.push(`без скрытых счетов (${excludedAccounts.length})`);
+  document.getElementById('kpiNetWorthSub').textContent = subParts.length
+    ? subParts.join(' • ')
+    : 'Активные счета дебет/нал и итог с кредитками';
   document.getElementById('kpiDebt').textContent = formatMoney(debtRub, 'RUB');
+
+  // Карточка 2: Расход за месяц + шкала цели из прогнозов
+  const curYm = currentMonthStr();
+  const mefRule = getMonthlyExpenseRuleForMonth(curYm);
+  const excludeTransfers = mefRule ? (mefRule.excludeTransfers !== false) : true;
+  const monthSpentRub = getMonthlyExpenseSpentRub(curYm, excludeTransfers);
+
+  const spentEl = document.getElementById('kpiMonthExpSpent');
+  const pctBtn = document.getElementById('kpiMonthExpPct');
+  const barEl = document.getElementById('kpiMonthExpBar');
+  const remEl = document.getElementById('kpiMonthExpRemain');
+  const goalEl = document.getElementById('kpiMonthExpGoal');
+
+  if (spentEl) spentEl.textContent = formatMoney(monthSpentRub, 'RUB');
+
+  if (mefRule && mefRule.amount > 0) {
+    const goalAmt = Number(mefRule.amount);
+    const pctRaw = (monthSpentRub / goalAmt) * 100;
+    const pctRound = Math.round(pctRaw);
+    const barWidth = Math.max(0, Math.min(100, pctRaw));
+    const remainAmt = cleanZero(goalAmt - monthSpentRub);
+    const isOver = remainAmt < 0;
+
+    if (spentEl) spentEl.className = 'card-value ' + (isOver ? 'val-neg' : '');
+    if (pctBtn) {
+      pctBtn.textContent = `${pctRound}%`;
+      pctBtn.className = 'pill-toggle' + (isOver ? '' : (pctRaw > 75 ? ' plan-mode' : ''));
+      pctBtn.style.background = isOver ? 'var(--red-bg)' : (pctRaw > 75 ? 'var(--amber-bg)' : 'var(--green-bg)');
+      pctBtn.style.borderColor = isOver ? 'rgba(239,68,68,0.4)' : (pctRaw > 75 ? 'rgba(245,158,11,0.4)' : 'rgba(16,185,129,0.4)');
+      pctBtn.style.color = isOver ? '#f87171' : (pctRaw > 75 ? '#fbbf24' : '#34d399');
+    }
+    if (barEl) {
+      barEl.style.width = `${barWidth.toFixed(1)}%`;
+      barEl.className = 'exp-progress-fill ' + (isOver ? 'fill-over' : (pctRaw > 75 ? 'fill-warn' : 'fill-ok'));
+    }
+    if (remEl) {
+      if (isOver) {
+        remEl.innerHTML = `Осталось до цели потратить: <strong class="val-neg">0 ₽</strong> <span class="val-neg">(перерасход ${formatMoney(Math.abs(remainAmt), 'RUB')})</span>`;
+      } else {
+        remEl.innerHTML = `Осталось до цели потратить: <strong class="val-pos">${formatMoney(remainAmt, 'RUB')}</strong>`;
+      }
+    }
+    if (goalEl) {
+      const scopeTag = mefRule.month === 'ALL' ? ' (ежемес.)' : '';
+      goalEl.textContent = `Цель: ${formatMoney(goalAmt, 'RUB')}${scopeTag}`;
+    }
+  } else {
+    if (spentEl) spentEl.className = 'card-value val-neg';
+    if (pctBtn) {
+      pctBtn.textContent = 'Задать цель';
+      pctBtn.className = 'pill-toggle';
+      pctBtn.style.background = '';
+      pctBtn.style.borderColor = '';
+      pctBtn.style.color = '';
+    }
+    if (barEl) {
+      barEl.style.width = '0%';
+      barEl.className = 'exp-progress-fill fill-none';
+    }
+    if (remEl) remEl.textContent = 'Осталось до цели потратить: цель не задана';
+    if (goalEl) goalEl.textContent = 'Цель: не задана';
+  }
 
   const periodKeys = getCashflowPeriodMonthKeys(cashflowPeriod);
   const periodSet = new Set(periodKeys);
@@ -4818,7 +5463,7 @@ function renderDashboard() {
   }).join('') || '<tr><td colspan="5" style="color:var(--text-muted)">Нет операций</td></tr>';
 
   const upcomingFc = state.forecasts
-    .filter(fc => !(fc.repeat === 'none' && (fc.executedCount || 0) > 0))
+    .filter(fc => !isForecastArchived(fc))
     .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
     .slice(0, 5);
 
@@ -5272,38 +5917,173 @@ function renderAnalytics() {
 }
 
 function renderForecasts() {
+  populateMonthlyExpenseFormSelects();
+
+  // 1. Таблица прогнозов расхода на месяц
+  const mefBody = document.getElementById('monthlyExpenseTableBody');
+  if (mefBody) {
+    const curYm = currentMonthStr();
+    const list = [...(state.monthlyExpenseForecasts || [])].sort((a, b) => {
+      if (a.month === 'ALL' && b.month !== 'ALL') return -1;
+      if (b.month === 'ALL' && a.month !== 'ALL') return 1;
+      return (b.month || '').localeCompare(a.month || '');
+    });
+
+    mefBody.innerHTML = list.map(m => {
+      const periodLabel = m.month === 'ALL'
+        ? '<span class="badge badge-debit">Каждый месяц (по умолчанию)</span>'
+        : `<span class="badge ${m.month === curYm ? 'badge-cash' : 'badge-muted'}">${escapeHtml(formatMonthLabel(m.month))}</span>`;
+      const targetYm = m.month === 'ALL' ? curYm : m.month;
+      const spent = getMonthlyExpenseSpentRub(targetYm, m.excludeTransfers !== false);
+      const rem = cleanZero(m.amount - spent);
+      const pct = m.amount > 0 ? Math.round((spent / m.amount) * 100) : 0;
+      const isOver = rem < 0;
+      const acc = m.accountId ? getAccount(m.accountId) : null;
+      const accLabel = acc ? escapeHtml(acc.name) : '<span style="color:var(--text-muted)">Общий (все счета)</span>';
+      const subComment = [
+        m.comment ? escapeHtml(m.comment) : '',
+        m.excludeTransfers !== false ? '<span class="badge badge-muted">без переводов себе</span>' : ''
+      ].filter(Boolean).join(' ');
+
+      return `<tr>
+        <td>${periodLabel}</td>
+        <td style="font-family:var(--font-mono);font-weight:600;white-space:nowrap;">${formatMoney(m.amount, 'RUB')}</td>
+        <td style="font-family:var(--font-mono);font-size:12px;">
+          <div>Потрачено (${targetYm}): <strong>${formatMoney(spent, 'RUB')}</strong> (${pct}%)</div>
+          <div style="font-size:11px;color:${isOver ? '#f87171' : '#34d399'};">
+            ${isOver ? `Перерасход: ${formatMoney(Math.abs(rem), 'RUB')}` : `Осталось: ${formatMoney(rem, 'RUB')}`}
+          </div>
+        </td>
+        <td>${accLabel}</td>
+        <td>${subComment || '<span style="color:var(--text-muted)">—</span>'}</td>
+        <td style="text-align:right;white-space:nowrap;">
+          <button class="btn btn-sm btn-ghost" onclick="editMonthlyExpenseForecast('${escapeHtml(m.id)}')" title="Редактировать">✎</button>
+          <button class="btn btn-sm btn-ghost" onclick="deleteMonthlyExpenseForecast('${escapeHtml(m.id)}')" title="Удалить">✕</button>
+        </td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="6" style="color:var(--text-muted)">Цель расхода на месяц пока не задана — добавьте её в форме выше, чтобы на главной отобразилась шкала прогресса и прогноз учёлся в «Балансе на дату».</td></tr>';
+  }
+
+  // 2. Разделяем запланированные прогнозы на Активные и Архив исполненных
   const repeatNames = { none: 'Разовый', monthly: 'Ежемесячно', weekly: 'Еженедельно' };
-  const sorted = [...state.forecasts].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-  document.getElementById('forecastsTableBody').innerHTML = sorted.map(fc => {
+  const activeForecasts = state.forecasts
+    .filter(fc => !isForecastArchived(fc))
+    .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+  const archivedOneTime = state.forecasts
+    .filter(fc => isForecastArchived(fc))
+    .map(fc => ({
+      kind: 'onetime',
+      id: fc.id,
+      type: fc.type,
+      accountId: fc.accountId,
+      category: fc.category,
+      planDate: fc.date,
+      actualDate: fc.lastExecutedDate || fc.date,
+      planAmount: fc.amount,
+      actualAmount: fc.lastExecutedAmount !== undefined ? fc.lastExecutedAmount : fc.amount,
+      comment: fc.comment
+    }));
+
+  const archivedRepeating = (state.forecastArchive || []).map(a => ({
+    kind: 'repeat_snap',
+    id: a.id,
+    type: a.type,
+    accountId: a.accountId,
+    category: a.category,
+    planDate: a.planDate || a.actualDate,
+    actualDate: a.actualDate || a.planDate,
+    planAmount: a.planAmount,
+    actualAmount: a.actualAmount,
+    comment: a.comment,
+    repeat: a.repeat
+  }));
+
+  const allArchived = [...archivedOneTime, ...archivedRepeating]
+    .sort((a, b) => (b.actualDate || '').localeCompare(a.actualDate || ''));
+
+  const tabActive = document.getElementById('fcTabActive');
+  const tabArchive = document.getElementById('fcTabArchive');
+  const activeWrap = document.getElementById('fcActiveWrap');
+  const archiveWrap = document.getElementById('fcArchiveWrap');
+  const hintEl = document.getElementById('fcTableHint');
+
+  if (tabActive) {
+    tabActive.textContent = `Активные (${activeForecasts.length})`;
+    tabActive.classList.toggle('active', activeForecastTab === 'active');
+  }
+  if (tabArchive) {
+    tabArchive.textContent = `Архив исполненных (${allArchived.length})`;
+    tabArchive.classList.toggle('active', activeForecastTab === 'archive');
+  }
+  if (activeWrap) activeWrap.style.display = activeForecastTab === 'active' ? 'block' : 'none';
+  if (archiveWrap) archiveWrap.style.display = activeForecastTab === 'archive' ? 'block' : 'none';
+  if (hintEl) {
+    hintEl.textContent = activeForecastTab === 'active'
+      ? '«Исполнить» — переносит в журнал и архив; «Факт» — указать реальную сумму; «✎» — редактировать'
+      : 'Исполненные разовые прогнозы и история проведений повторяющихся прогнозов (сохраняются для анализа План/Факт)';
+  }
+
+  document.getElementById('forecastsTableBody').innerHTML = activeForecasts.map(fc => {
     const acc = getAccount(fc.accountId);
     const cur = acc ? acc.currency : 'RUB';
     const cls = fc.type === 'income' ? 'val-pos' : 'val-neg';
-    const isOneTimeDone = fc.repeat === 'none' && (fc.executedCount || 0) > 0;
-    const execBadge = isOneTimeDone
-      ? `<span class="badge badge-cash" style="margin-left:6px;">Исполнен</span>`
-      : ((fc.executedCount || 0) > 0
-        ? `<span class="badge badge-cash" style="margin-left:6px;">Проведено: ${fc.executedCount}</span>`
-        : '');
-    const execBtns = isOneTimeDone
-      ? `<button class="btn btn-sm btn-ghost" onclick="openEditForecastModal('${escapeHtml(fc.id)}')" title="Редактировать / сбросить статус">✎</button>`
-      : `<button class="btn btn-sm btn-green" onclick="executeForecast('${escapeHtml(fc.id)}')" title="Провести по плановой сумме">Исполнить</button>
-         <button class="btn btn-sm btn-amber" onclick="openFactModal('${escapeHtml(fc.id)}')" title="Ввести фактическую сумму и провести">Факт</button>
-         <button class="btn btn-sm btn-ghost" onclick="openEditForecastModal('${escapeHtml(fc.id)}')" title="Редактировать прогноз">✎</button>`;
+    const execBadge = (fc.executedCount || 0) > 0
+      ? `<span class="badge badge-cash" style="margin-left:6px;">Проведено: ${fc.executedCount}</span>`
+      : '';
 
-    return `<tr style="${isOneTimeDone ? 'opacity:0.65;' : ''}">
-      <td style="font-family:var(--font-mono);font-size:12px">${escapeHtml(fc.date)}</td>
+    return `<tr>
+      <td style="font-family:var(--font-mono);font-size:12px;white-space:nowrap;">${escapeHtml(fc.date)}</td>
       <td><span class="badge">${fc.type === 'income' ? 'Доход' : 'Расход'}</span></td>
       <td>${escapeHtml(acc ? acc.name : 'Счет удален')}</td>
       <td>${renderCategoryBadge(fc.category)}</td>
       <td><span class="badge badge-bank">${repeatNames[fc.repeat] || escapeHtml(fc.repeat)}</span></td>
       <td>${escapeHtml(fc.comment)}${execBadge}</td>
-      <td style="font-family:var(--font-mono);font-weight:600" class="${cls}">${fc.type === 'income' ? '+' : '−'}${formatMoney(fc.amount, cur)}</td>
+      <td style="font-family:var(--font-mono);font-weight:600;white-space:nowrap;" class="${cls}">${fc.type === 'income' ? '+' : '−'}${formatMoney(fc.amount, cur)}</td>
       <td style="display:flex;gap:6px;white-space:nowrap;">
-        ${execBtns}
+        <button class="btn btn-sm btn-green" onclick="executeForecast('${escapeHtml(fc.id)}')" title="Провести по плановой сумме">Исполнить</button>
+        <button class="btn btn-sm btn-amber" onclick="openFactModal('${escapeHtml(fc.id)}')" title="Ввести фактическую сумму и провести">Факт</button>
+        <button class="btn btn-sm btn-ghost" onclick="openEditForecastModal('${escapeHtml(fc.id)}')" title="Редактировать прогноз">✎</button>
         <button class="btn btn-sm btn-ghost" onclick="deleteForecast('${escapeHtml(fc.id)}')" title="Удалить прогноз">✕</button>
       </td>
     </tr>`;
-  }).join('') || '<tr><td colspan="8" style="color:var(--text-muted)">Прогнозов пока нет</td></tr>';
+  }).join('') || '<tr><td colspan="8" style="color:var(--text-muted)">Активных прогнозов нет</td></tr>';
+
+  const archBody = document.getElementById('forecastsArchiveBody');
+  if (archBody) {
+    archBody.innerHTML = allArchived.map(item => {
+      const acc = getAccount(item.accountId);
+      const cur = acc ? acc.currency : 'RUB';
+      const cls = item.type === 'income' ? 'val-pos' : 'val-neg';
+      const sign = item.type === 'income' ? '+' : '−';
+      const diffAmt = Math.abs((Number(item.actualAmount) || 0) - (Number(item.planAmount) || 0)) >= 0.01;
+      const amtHtml = diffAmt
+        ? `<div class="${cls}" style="font-weight:600;">Факт: ${sign}${formatMoney(item.actualAmount, cur)}</div>
+           <div style="font-size:11px;color:var(--text-muted);">План: ${sign}${formatMoney(item.planAmount, cur)}</div>`
+        : `<span class="${cls}" style="font-weight:600;">${sign}${formatMoney(item.actualAmount, cur)}</span>`;
+      const dateHtml = item.actualDate !== item.planDate
+        ? `<div>${escapeHtml(item.actualDate)}</div><div style="font-size:11px;color:var(--text-muted);">план: ${escapeHtml(item.planDate)}</div>`
+        : escapeHtml(item.actualDate);
+      const repTag = item.kind === 'repeat_snap'
+        ? `<span class="badge badge-bank" style="margin-left:6px;">${repeatNames[item.repeat] || 'Повтор'}</span>`
+        : '<span class="badge badge-cash" style="margin-left:6px;">Исполнен</span>';
+
+      const actionsHtml = item.kind === 'onetime'
+        ? `<button class="btn btn-sm btn-ghost" onclick="restoreForecastFromArchive('${escapeHtml(item.id)}')" title="Вернуть в активные прогнозы">↩ Вернуть</button>
+           <button class="btn btn-sm btn-ghost" onclick="deleteForecast('${escapeHtml(item.id)}')" title="Удалить из архива">✕</button>`
+        : `<button class="btn btn-sm btn-ghost" onclick="deleteArchiveSnapshot('${escapeHtml(item.id)}')" title="Удалить запись из архива">✕</button>`;
+
+      return `<tr style="opacity:0.82;">
+        <td style="font-family:var(--font-mono);font-size:12px;white-space:nowrap;">${dateHtml}</td>
+        <td><span class="badge">${item.type === 'income' ? 'Доход' : 'Расход'}</span></td>
+        <td>${escapeHtml(acc ? acc.name : 'Счет удален')}</td>
+        <td>${renderCategoryBadge(item.category)}</td>
+        <td>${escapeHtml(item.comment)}${repTag}</td>
+        <td style="font-family:var(--font-mono);white-space:nowrap;">${amtHtml}</td>
+        <td style="text-align:right;white-space:nowrap;">${actionsHtml}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="7" style="color:var(--text-muted)">Архив исполненных прогнозов пока пуст</td></tr>';
+  }
 }
 
 // ==========================================
